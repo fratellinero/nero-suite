@@ -20,7 +20,7 @@ def get(file, url):
         return Path(file).is_file()
     time.sleep(.45)
     p = subprocess.run(['curl','-fsSL','--proto','=https','--max-redirs','3',
-                        '--max-time','24','--max-filesize','14000000',url,'-o',file],
+                        '--max-time','45' if file in ('m','mmap') else '24','--max-filesize','14000000',url,'-o',file],
                        capture_output=True)
     if p.returncode or not Path(file).exists() or Path(file).stat().st_size < 1000:
         Path(file).unlink(missing_ok=True)
@@ -46,6 +46,21 @@ def discover(prefix, base, pattern, page_pattern=None):
                 if page and int(page[1]) > 1:
                     seen.add(href)
                     todo.append((prefix+page[1],href))
+    if prefix=='m':
+        sitemap='https://www.marazzi.it/collezioni-sitemap.xml'
+        if get('mmap',sitemap):
+            for slug in re.findall(r'<loc>https://www[.]marazzi[.]it/collezioni/([a-z0-9-]+)/</loc>',Path('mmap').read_text()):
+                links['m_'+slug]=base+slug+'/'
+            if len(links)>=140:
+                warnings.discard('m')
+        if len(links)<140:
+            warnings.add('m')
+            for shard in root_dir.glob('marazzi[0-9]*.json'):
+                for rows in json.loads(shard.read_text()).values():
+                    for row in rows:
+                        match=re.fullmatch(pattern,row[4])
+                        if match:
+                            links['m_'+match[1]]=row[4]
     if pattern and not links:
         warnings.add(prefix)
     failures=0
