@@ -1,0 +1,40 @@
+name: Nero Posa - catalogo settimanale
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nero-posa.yml'
+      - 'catalogo-posa/refresh.py'
+permissions:
+  contents: write
+concurrency:
+  group: nero-posa-catalogo
+  cancel-in-progress: false
+jobs:
+  aggiorna:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Installa lettori HTML
+        run: python -m pip install beautifulsoup4==4.13.4 lxml==5.4.0
+      - name: Controlla i cinque fornitori
+        run: python catalogo-posa/refresh.py
+      - name: Pubblica solo catalogo e rapporto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- catalogo-posa/*.json catalogo-posa/stato.md
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Nero Posa - verifica settimanale catalogo'
+          git -c credential.helper='!gh auth git-credential' push origin HEAD:main
